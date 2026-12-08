@@ -8,7 +8,6 @@ resource "azurerm_storage_account" "function_app_storage" {
   account_replication_type        = "LRS"
   account_kind                    = "StorageV2"
   access_tier                     = "Hot"
-  allow_blob_public_access        = false
   allow_nested_items_to_be_public = false
 
   https_traffic_only_enabled = true
