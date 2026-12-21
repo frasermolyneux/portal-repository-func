@@ -24,6 +24,10 @@ Drafts and `deploy-dev` additions on Dependabot PRs do no work. Label removals t
 
 The read-only `verify-pr-validation` job requires a successful `build-and-test` on the latest source run's latest attempt for the same PR head and tested merge SHA. It waits up to 15 minutes for missing or in-progress validation. A deployment build, older success, draft, skipped job or failed attempt does not qualify. If the merge changed, revalidate the PR before requesting a plan.
 
+To retry a label-requested Production plan, choose **Re-run all jobs** in PR Controls. A partial retry that reuses an earlier attempt's verification fails before Terraform.
+
+After acquiring the Production slot, both source and label runs recheck that the PR is open, not a draft, still labelled `run-prd-plan` and on the same head and tested merge. If GitHub cannot confirm these conditions, the plan fails before Terraform. Removing the label starts no work but invalidates a queued plan while the label is absent.
+
 Label runs have separate concurrency groups so they cannot replace queued source runs. Environment jobs queue behind the shared Development and Production locks without cancelling active writes.
 
 ### Main Branch on merge
