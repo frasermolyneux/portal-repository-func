@@ -2,6 +2,8 @@
 
 This repository is a .NET 11 isolated Azure Functions workload for scheduled Portal Repository maintenance, reconciliation, reminders, and health checks.
 
+Follow the shared [delivery workflow](https://github.com/frasermolyneux/.github/blob/main/docs/delivery-workflow.md).
+
 ## Layout
 
 - `src/XtremeIdiots.Portal.Repository.App` — function host, triggers, client composition, and operational services.
@@ -38,7 +40,10 @@ Run Terraform init/validate/plan only for infrastructure work, with matching `te
 - `src/XtremeIdiots.Portal.Repository.App\Program.cs`
 - `src/XtremeIdiots.Portal.Repository.App\Functions`
 - `src/XtremeIdiots.Portal.Repository.App\Services`
-- `docs/development-workflows.md`
+- [Development workflows](docs/development-workflows.md)
 
+## PR verification and delivery
+
+Keep the `build-and-test` PR check exclusive to non-draft source events. Preserve the PR Verify run name (PR number, source event and tested merge SHA) and separate PR Controls workflow. Adding `run-prd-plan` verifies the latest source build for the exact PR merge before planning Production; it must not rebuild or touch Development. Adding `deploy-dev` needs its own same-run artifact. Keep controls out of the source concurrency group and preserve active writes. Development is ephemeral (daily teardown at 23:10 UTC).
 
 CI-only main pushes are excluded by deployment push-path filters before workflow concurrency; they do not enqueue or displace cloud/backend deployments. Automatic deployment requires a change to the workload inputs already declared by the deployment filters; scheduled maintenance and explicit workflow dispatch retain their existing behavior. A deployment-workflow-only change requires explicit dispatch to exercise cloud operations.

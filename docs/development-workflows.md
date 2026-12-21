@@ -4,32 +4,38 @@ Target: Engineers working on portal-repository-func (function app). Covers branc
 
 ## Branch Strategy & Triggers
 
-### Feature Development feature/*, bugfix/*, hotfix/*
-- **build-and-test.yml**: Runs on push to feature/bugfix/hotfix branches
-  - Build and test via `dotnet-func-ci` composite action targeting .NET 11
-  - No Terraform or deployments
-  - Purpose: fast feedback on WIP changes
+### Feature development
 
-### Pull Requests → main
-- **pr-verify.yml**: Validation pipeline (runs on PR open, updates, reopen, and ready for review)
-  - Build and test
-  - Terraform plan for dev (skips for dependabot and copilot/* unless labeled)
-  - Terraform plan for prd (requires `run-prd-plan` label; copilot branches also require `run-dev-plan`)
-  - Concurrency groups prevent parallel dev/prd operations
+On pushes to `feature/**`, `bugfix/**` and `hotfix/**`, **build-and-test.yml** runs `feature-build-and-test` for changes under `src/**` and plans Development changes under `terraform/**`. It does not deploy or supply the PR check.
+
+### Pull requests
+
+**pr-verify.yml** listens for source events (`opened`, `synchronize`, `reopened`, `ready_for_review`). **pr-controls.yml** listens for label additions and calls the same jobs only for eligible controls. Keeping separate workflows prevents a label event from replacing the required source check suite. The following matrix applies to non-draft PRs, including `copilot/*` branches.
+
+| Event | Build and report | Development | Production |
+| --- | --- | --- | --- |
+| Source, no `deploy-dev` | Required `build-and-test` and test summary | Plan after build success | Plan after build success only if `run-prd-plan` is present |
+| Source with `deploy-dev` | Required `build-and-test` and test summary | Plan, apply and deploy after build success, except for Dependabot | Plan after build success only if `run-prd-plan` is present |
+| Add `deploy-dev` | Separate build for the same-run artifact, no source check or summary | Plan, apply and deploy after build success | None, even if `run-prd-plan` is present |
+| Add `run-prd-plan` | Verify existing source validation only | None, even if `deploy-dev` is present | Plan only after verification succeeds |
+| Other label additions or any removal | None | None | None |
+
+Drafts and `deploy-dev` additions on Dependabot PRs do no work. Label removals trigger neither workflow. Other label additions may show skipped PR Controls jobs, never a replacement `build-and-test` check.
+
+The read-only `verify-pr-validation` job requires a successful `build-and-test` on the latest source run's latest attempt for the same PR head and tested merge SHA. It waits up to 15 minutes for missing or in-progress validation. A deployment build, older success, draft, skipped job or failed attempt does not qualify. If the merge changed, revalidate the PR before requesting a plan.
+
+Label runs have separate concurrency groups so they cannot replace queued source runs. Environment jobs queue behind the shared Development and Production locks without cancelling active writes.
 
 ### Main Branch on merge
-- **deploy-prd.yml**: Promotion pipeline
-  - Build → Dev plan/apply → Deploy Dev → Prd plan/apply → Deploy Prd
-  - Triggers: push to `main`, weekly schedule (Thu 3am UTC), manual dispatch
-  - Workflow-level concurrency serializes runs
+- **deploy-prd.yml**: Pushes to `main` changing `src/**` or `terraform/**` enter the change-aware Development → Production pipeline. CI and documentation changes alone do not enqueue deployments.
 
 ### Scheduled & On-Demand
-- **codequality.yml**: Weekly Monday 3am UTC + on PR/push to main
-  - SonarCloud analysis
+- **codequality.yml**: SonarCloud analysis and DevOps Secure Scanning on non-draft PR source events targeting `main`, pushes to `main` and Mondays at 01:45 UTC
+- **deploy-prd.yml**: Manual promotion through Development and Production, or weekly Production maintenance on Wednesdays at 04:00 UTC (skips Development)
 - **deploy-dev.yml**: Manual dispatch
   - Build → Dev plan/apply → Deploy Dev
-- **devops-secure-scanning.yml**: Weekly Thursday 2am UTC + PR/push to main; uploads SARIF results
-- **destroy-development.yml** / **destroy-environment.yml**: Manual destroys for dev or targeted environments
+- **destroy-development.yml**: Daily teardown at 23:10 UTC or manual dispatch. Development is ephemeral; a plan does not restore it.
+- **destroy-environment.yml**: Manual destroy for the selected environment
 
 ## Standard Developer Flow
 
@@ -50,34 +56,17 @@ graph TD
     B --> C{Push to feature/bugfix/hotfix}
     C --> D[build-and-test runs]
     D --> E[Open PR to main]
-    E --> F[pr-verify triggers]
-    F --> G[Build & Test]
-    G --> H[Dev TF Plan]
-    H --> I{Add run-prd-plan label?}
-    I -->|Yes| J[Prd TF Plan]
-    I -->|No| K[Review & Approve]
-    J --> K
+    E --> F[Source validation and selected plans]
+    F --> K[Review and required checks]
     K --> L[Merge PR]
-    L --> M[deploy-prd triggers]
-    M --> N[Build & Test]
-    N --> O[Dev TF Apply]
-    O --> P[Deploy to Dev]
-    P --> Q[Prd TF Apply]
-    Q --> R[Deploy to Prd]
-
-    style D fill:#e1f5ff
-    style F fill:#e1f5ff
-    style M fill:#ffe1e1
-    style O fill:#90EE90
-    style P fill:#90EE90
-    style Q fill:#FFB6C1
-    style R fill:#FFB6C1
+    L --> M{Source or Terraform changed?}
+    M -->|Yes| N[Change-aware promotion through Dev to Prd]
+    M -->|No| O[No deployment]
 ```
 
 ## Copilot Agent Flow
 
-- Copilot branches (`copilot/*`) skip Terraform plans by default in **pr-verify.yml**
-- Add `run-dev-plan` label to enable the dev plan; add both `run-dev-plan` and `run-prd-plan` to run the prd plan
+- Use the [same PR controls](#pull-requests) as other branches. The Development plan is automatic on non-draft source events unless `deploy-dev` selects deployment.
 - Setup requirements are defined in **copilot-setup-steps.yml** (runtime-only .NET SDK 11.0.101; repository checkout and restore are left to the agent)
 
 ## Composite Actions (frasermolyneux/actions)
@@ -85,17 +74,6 @@ graph TD
 - **dotnet-func-ci**: Build and test function app
 - **terraform-plan** / **terraform-plan-and-apply**: Init, plan, and optionally apply
 - **deploy-function-app**: Deploy Azure Function App
-
-## Quick Reference
-
-| Scenario           | Workflow       | Trigger                  | Terraform     | Deploy  |
-| ------------------ | -------------- | ------------------------ | ------------- | ------- |
-| Feature commit     | build-and-test | Push to feature/bugfix   | ❌             | ❌       |
-| PR validation      | pr-verify      | PR to main               | Dev plan      | ❌       |
-| Merge to main      | deploy-prd     | Push to main             | Dev+Prd apply | Dev+Prd |
-| Manual dev refresh | deploy-dev     | Manual dispatch          | Dev apply     | Dev     |
-| Weekly maintenance | deploy-prd     | Thursday 3am UTC         | Dev+Prd apply | Dev+Prd |
-| Code quality       | codequality    | Monday 3am UTC + PR/push | ❌             | ❌       |
 
 ## Environment Secrets
 
