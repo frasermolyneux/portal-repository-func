@@ -8,6 +8,7 @@
 - Repository-client L1 caching uses library defaults. Current reads are advisory and mutations remain uncached; do not introduce read-then-write correctness that depends on fresh cached data.
 - Terraform provisions the Function App, storage, role assignment, and health alerting using an azurerm backend and dev/prd inputs, while consuming platform and portal remote-state outputs. Preserve those interfaces.
 - Follow the [PR event matrix](../docs/development-workflows.md#pull-requests). Keep label events in PR Controls, separate from the required PR Verify source checks. Do not rebuild for a production plan label or use a control run as source validation. Development is scheduled for daily teardown at 23:10 UTC.
+- Require same-attempt verification for `run-prd-plan` label runs (rerun all PR Controls jobs on retry). Before any Production PR plan, recheck the open, non-draft PR, label, head and tested merge after acquiring the Production slot.
 
 ## Terraform toolchain
 

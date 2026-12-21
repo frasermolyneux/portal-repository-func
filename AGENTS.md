@@ -46,4 +46,6 @@ Run Terraform init/validate/plan only for infrastructure work, with matching `te
 
 Keep the `build-and-test` PR check exclusive to non-draft source events. Preserve the PR Verify run name (PR number, source event and tested merge SHA) and separate PR Controls workflow. Adding `run-prd-plan` verifies the latest source build for the exact PR merge before planning Production; it must not rebuild or touch Development. Adding `deploy-dev` needs its own same-run artifact. Keep controls out of the source concurrency group and preserve active writes. Development is ephemeral (daily teardown at 23:10 UTC).
 
+Require verification in the same PR Controls attempt for label-requested Production plans (rerun all jobs on retry). After acquiring the Production slot, recheck the open, non-draft PR, `run-prd-plan` label, head and tested merge for both source and label runs before Terraform.
+
 CI-only main pushes are excluded by deployment push-path filters before workflow concurrency; they do not enqueue or displace cloud/backend deployments. Automatic deployment requires a change to the workload inputs already declared by the deployment filters; scheduled maintenance and explicit workflow dispatch retain their existing behavior. A deployment-workflow-only change requires explicit dispatch to exercise cloud operations.
