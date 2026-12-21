@@ -1,6 +1,6 @@
 # AGENTS.md — portal-repository-func
 
-This repository is a .NET 10 isolated Azure Functions workload for scheduled Portal Repository maintenance, reconciliation, reminders, and health checks.
+This repository is a .NET 11 isolated Azure Functions workload for scheduled Portal Repository maintenance, reconciliation, reminders, and health checks.
 
 ## Layout
 
