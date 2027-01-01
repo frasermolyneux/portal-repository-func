@@ -1,8 +1,16 @@
+using System.Net;
+
 using Microsoft.Extensions.DependencyInjection;
 
+using Moq;
+
+using MX.Api.Client;
 using MX.Api.Client.Extensions;
 using MX.GeoLocation.Api.Client.V1;
 
+using RestSharp;
+
+using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Interfaces.V1;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 
@@ -25,6 +33,36 @@ public sealed class StartupCompositionTests
     private const string GeoBaseUrl = "https://geolocation.example.com";
     private const string GeoAudience = "api://geolocation.example";
     private const string GeoApiKey = "test-api-key";
+
+    [Theory]
+    [InlineData("TeamSpeak3", 25)]
+    [InlineData("CallOfDuty4", (int)GameType.CallOfDuty4)]
+    public async Task RepositoryClient_DeserializesGameServerGameType(string gameType, int expectedValue)
+    {
+        var serverId = Guid.NewGuid();
+        var transport = new Mock<IRestClientService>();
+        var response = new RestResponse
+        {
+            StatusCode = HttpStatusCode.OK,
+            ResponseStatus = ResponseStatus.Completed,
+            ContentType = "application/json",
+            Content = $$$"""{"data":{"gameServerId":"{{{serverId}}}","gameType":"{{{gameType}}}"}}"""
+        };
+        transport.Setup(x => x.ExecuteAsync(It.IsAny<string>(), It.IsAny<RestRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        transport.Setup(x => x.ExecuteWithNamedOptionsAsync(It.IsAny<string>(), It.IsAny<RestRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        var services = new ServiceCollection().AddLogging();
+        services.AddRepositoryApiClient(options => options.WithBaseUrl(BaseUrl).WithApiKeyAuthentication("test-only", "api-key"));
+        services.AddSingleton(transport.Object);
+        using var provider = services.BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<IRepositoryApiClient>().GameServers.V1.GetGameServer(serverId);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Result?.Data);
+        Assert.Equal(expectedValue, (int)result.Result.Data.GameType);
+    }
 
     [Fact]
     public void AddRepositoryApiClient_WithProductionShape_ResolvesRepositoryClient()

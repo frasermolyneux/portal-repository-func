@@ -17,6 +17,10 @@ Azure Functions isolated app (.NET 11) that keeps XtremeIdiots Portal repository
 
 ## Retention execution
 
+The Repository V1 client accepts `TeamSpeak3` server records. This workload does
+not enumerate or process game servers; its existing retention and reconciliation
+jobs remain enabled for voice-session data as well.
+
 Game-server events retain 30 days and are pruned every 15 minutes. Unlocked chat
 retains six months; locked messages are preserved. Other retention schedules and
 periods remain unchanged.
